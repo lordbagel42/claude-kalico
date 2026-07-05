@@ -1,0 +1,10 @@
+[mcu]
+serial: /tmp/klipper_host_mcu
+
+[printer]
+kinematics: none
+max_velocity: 300
+max_accel: 3000
+
+[odrive drive0]
+serial: /dev/serial/by-id/usb-ODrive_Robotics_ODrive_3.6_CDC_Interface_3678387D3333-if00
