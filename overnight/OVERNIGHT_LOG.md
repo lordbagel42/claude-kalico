@@ -21,7 +21,8 @@ Ground rules I'm setting for myself:
 3. [DONE] Klipper e-stop system review. No real gap found (already
    wired correctly) -- turned into a test-coverage + logging fix
    instead of a fake "found a bug" writeup. Commit 99ec4fa8, pushed.
-4. [ ] Mainsail UI improvements (possibly ui.sh components)
+4. [DONE] Mainsail: surfaced ODRIVE_ENCODER_DIAGNOSE as a button in the
+   calibration wizard. mainsail PR #14, merged to develop.
 5. [ ] More TBD as the night goes on
 
 ## Process note for future cycles
@@ -108,3 +109,38 @@ worth checking the board/cable when you're up.**
     that firing klippy:shutdown/klippy:disconnect disarms every axis)
     and a regression test for the logging fix.
 - 60 odrive tests passing. Lint clean. Committed (99ec4fa8), pushed.
+
+**Raygen came online partway through cycle 4 and said to skip the
+scheduled wakeup and just keep going live instead -- no cancel API for
+a pending ScheduleWakeup timer exists, so the old one may still fire
+later; if it does, it'll just find this cycle already done and move on.**
+
+### Cycle 4 (~13:35-?, partly live with Raygen present)
+- Fresh clone of lordbagel42/mainsail develop (the one under
+  /home/pi/work/mainsail-src was stale, missing M3-M5). Looked at
+  OdriveAxisCalibration.vue and picked the most directly useful thing:
+  surface tonight's new ODRIVE_ENCODER_DIAGNOSE command as a button,
+  since that's exactly what Raygen will want the moment the hall wiring
+  is physically fixed.
+- Added "Diagnose Encoder Wiring" above "Start Calibration", same
+  doSend() pattern startCalibration() already uses. Verdict text shows
+  up via the existing Console Output panel for free (already filters by
+  axis name/"odrive").
+- Verified for real, not just by reading code: npm run build succeeded,
+  ESLint clean, and -- since no Playwright MCP tool was available in
+  this session -- stood up a temporary local rig to actually see it
+  render: scripts/odrive_mock.py + a temporary printer.cfg with the
+  m0_neo axis pointed at the mock (backed up the real printer.cfg
+  first, restored it immediately after), a real `vite serve` dev
+  server with `.env.development.local` pointed at the live moonraker,
+  and playwright (installed fresh via npx) driving real chromium.
+  Confirmed via screenshot: the button renders in the right place, with
+  the right hint text and styling, against a live-updating mock board.
+  Chromium navigation to the dev server was flaky/slow on this Pi's ARM
+  hardware (needed a much longer navigation timeout than default,
+  probably vite's dependency-optimization cold start) -- not a bug in
+  the change itself.
+- printer.cfg fully restored to the real (still USB-disconnected)
+  config afterward; klipper restarted clean.
+- mainsail PR #14 (branch odrive-encoder-diagnose-button -> develop),
+  merged.
