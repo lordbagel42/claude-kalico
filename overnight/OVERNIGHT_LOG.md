@@ -16,7 +16,8 @@ Ground rules I'm setting for myself:
    encoder_mode (incremental/hall) config. Commits: a9ff961c (sensorless
    removal, was already uncommitted from the live session), 8d7625b4
    (the actual new feature). Pushed to lordbagel42/kalico main.
-2. [ ] Input shaper support for ODrive axes
+2. [DONE] Input shaper support for ODrive axes. Commit 371bb36b, pushed
+   to lordbagel42/kalico main.
 3. [ ] Klipper e-stop system review/fixes
 4. [ ] Mainsail UI improvements (possibly ui.sh components)
 5. [ ] More TBD as the night goes on
@@ -42,3 +43,41 @@ have to untangle mixed diffs.
 - Klipper restarts cleanly with current printer.cfg (axis still
   disabled pending Raygen's hall-wiring fix).
 - Committed as 2 separate commits, pushed to main.
+
+### Cycle 2 (~10:40-?)
+- Researched how Kalico's existing [input_shaper] actually works
+  (dispatched an Explore agent to read klippy/extras/input_shaper.py +
+  klippy/chelper/kin_shaper.c precisely rather than guessing): it's
+  implemented as a stepper_kinematics wrapper whose calc_position_cb
+  only ever runs from itersolve_gen_steps_range (MCU step generation) --
+  klippy/extras/odrive/streamer.py samples the trapq directly and never
+  touches itersolve, so [input_shaper] silently does nothing for an
+  ODrive axis today. Confirmed by reading kin_shaper.c directly myself
+  before implementing (didn't just trust the agent's summary for the
+  actual math).
+- Implemented the same convolution (init_shaper/shift_pulses/
+  calc_position) as a host-side pre-filter in streamer.py: shaper_type/
+  shaper_freq/damping_ratio on the [stepper_x]-style rail section,
+  reusing shaper_defs.py's impulse coefficients directly. Both position
+  and velocity feed-forward get shaped.
+- New test/test_odrive_streamer.py -- first real test coverage for
+  streamer.py at all. Uses a *real* chelper trapq + cartesian itersolve
+  kinematics (same minimal standalone pattern manual_stepper.py uses),
+  not a fake, since the whole point is exact analytic trapq math.
+  Strongest test: identity-for-constant-velocity, verified for all 6
+  shaper types (zv/mzv/zvd/ei/2hump_ei/3hump_ei) -- this is the
+  property the mean-time-centering math is supposed to guarantee, and
+  it holds to 1e-6 in every case.
+- 55 -> 67 odrive tests passing (12 new). Lint clean. Docs added to
+  Config_Reference.md + a new "Input shaping" section in
+  ODrive_Implementation_Spec.md. Committed (371bb36b), pushed.
+
+**Heads up for the morning (not something I can or should try to fix
+myself, no live-hardware ground rule + no physical access): the ODrive
+board disconnected from USB at some point overnight and hasn't come
+back (dmesg shows a clean USB disconnect with no re-enumeration
+afterward, `/dev/ttyACM0` is just gone). Klipper is handling it
+gracefully (reports `disconnected`, hasn't crashed), and nothing in
+tonight's commits touches USB/serial handling, so this looks like a
+real physical thing (cable/power) rather than a software regression --
+worth checking the board/cable when you're up.**
