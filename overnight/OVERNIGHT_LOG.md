@@ -18,7 +18,9 @@ Ground rules I'm setting for myself:
    (the actual new feature). Pushed to lordbagel42/kalico main.
 2. [DONE] Input shaper support for ODrive axes. Commit 371bb36b, pushed
    to lordbagel42/kalico main.
-3. [ ] Klipper e-stop system review/fixes
+3. [DONE] Klipper e-stop system review. No real gap found (already
+   wired correctly) -- turned into a test-coverage + logging fix
+   instead of a fake "found a bug" writeup. Commit 99ec4fa8, pushed.
 4. [ ] Mainsail UI improvements (possibly ui.sh components)
 5. [ ] More TBD as the night goes on
 
@@ -81,3 +83,28 @@ gracefully (reports `disconnected`, hasn't crashed), and nothing in
 tonight's commits touches USB/serial handling, so this looks like a
 real physical thing (cable/power) rather than a software regression --
 worth checking the board/cable when you're up.**
+
+### Cycle 3 (~11:30-?)
+- Dispatched an Explore agent to trace the actual e-stop path: does
+  printer.invoke_shutdown()/M112 reach an armed ODrive axis, or would
+  it just keep streaming until the ODrive's own watchdog_timeout
+  (default 1.0s) eventually caught it?
+- Verdict: no real gap. ODriveBoard already registers a
+  "klippy:shutdown"/"klippy:disconnect" handler (_handle_shutdown,
+  klippy/extras/odrive/__init__.py) that calls on_emergency_idle() for
+  every axis -- independent of each axis's own local fault path
+  (handle_fault/stepper_enable:motor_off) -- and the idle write flushes
+  within one tx_period (~50ms default), not the full watchdog window.
+  Resisted the temptation to invent a fix for a problem that didn't
+  exist; redirected the cycle to what the review actually surfaced:
+  - on_emergency_idle()'s serial write had a bare
+    "except Exception: pass" -- fine to not let one axis's write
+    failure abort disarming the *other* axes on the same board, but
+    silently swallowing it meant a lost emergency-idle write would
+    never be visible to anyone. Now logs via logging.exception().
+  - Zero test coverage existed for the shutdown path at all (first
+    tests ever for klippy/extras/odrive/__init__.py). Added
+    test_odrive_board.py (verifies the event registration itself, plus
+    that firing klippy:shutdown/klippy:disconnect disarms every axis)
+    and a regression test for the logging fix.
+- 60 odrive tests passing. Lint clean. Committed (99ec4fa8), pushed.
